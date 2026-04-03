@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piano MIDI Recorder</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0e0e10; --surface: #17171a; --surface2: #1f1f24; --border: #2a2a30;
+    --rh: #00E5FF; --lh: #FFB300; --rh-dim: rgba(0,229,255,0.10); --lh-dim: rgba(255,179,0,0.10);
+    --text: #f0efe8; --muted: #7a7a85; --danger: #ff4d4d; --success: #00e676;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem 4rem; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(255,255,255,.013) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.013) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; }
+  .app { width: 100%; max-width: 580px; position: relative; z-index: 1; }
+  header { text-align: center; margin-bottom: 2rem; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 2rem; letter-spacing: -0.02em; }
+  .logo span { font-style: italic; color: var(--rh); }
+  .tagline { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase; margin-top: 0.4rem; }
+  .midi-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); margin-top: 0.75rem; transition: all 0.3s; }
+  .midi-pill.connected { border-color: var(--success); color: var(--success); }
+  .midi-pill.error { border-color: var(--danger); color: var(--danger); }
+  .midi-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .midi-pill.connected .midi-dot { animation: blink 2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem; }
+  .card-label { font-size: 0.58rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.75rem; }
+  input[type=text], select { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 0.9rem; font-family: 'DM Mono', monospace; font-size: 0.85rem; color: var(--text); outline: none; transition: border-color 0.2s; }
+  input[type=text]::placeholder { color: var(--muted); }
+  input[type=text]:focus { border-color: var(--rh); }
+  select { cursor: pointer; } select option { background: #1f1f24; }
+  .metro-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; align-items: end; }
+  .field label { display: block; font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.4rem; }
+  .num-wrap { display: flex; align-items: center; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .num-wrap input[type=number] { width: 100%; background: transparent; border: none; padding: 0.65rem 0.3rem; font-family: 'DM Mono', monospace; font-size: 0.9rem; color: var(--text); outline: none; text-align: center; -moz-appearance: textfield; }
+  .num-wrap input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .nbtn { background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 0 10px; font-size: 1rem; line-height: 1; transition: color 0.15s; user-select: none; }
+  .nbtn:hover { color: var(--text); }
+
+  /* ── Quantize ── */
+  .q-section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+  .q-row { display: flex; align-items: center; gap: 0.75rem; }
+  .q-row label { font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; min-width: 60px; }
+  .q-row select { flex: 1; padding: 0.55rem 0.8rem; font-size: 0.78rem; }
+  .q-hint { font-size: 0.58rem; color: var(--muted); margin-top: 0.5rem; line-height: 1.6; }
+  .q-hint span { color: var(--rh); }
+
+  .beat-bar { display: flex; gap: 6px; margin-top: 1rem; justify-content: center; flex-wrap: wrap; min-height: 34px; align-items: center; }
+  .beat-dot { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface2); transition: background 0.05s, border-color 0.05s, transform 0.05s, box-shadow 0.05s; }
+  .beat-dot.lit { background: var(--rh); border-color: var(--rh); transform: scale(1.22); box-shadow: 0 0 12px rgba(0,229,255,0.5); }
+  .beat-dot.lit.down { background: var(--lh); border-color: var(--lh); box-shadow: 0 0 14px rgba(255,179,0,0.6); }
+  .beat-dot.dim { opacity: 0.35; }
+  .countin-box { display: none; text-align: center; padding: 0.6rem 0 0.1rem; }
+  .countin-box.on { display: block; }
+  .countin-num { font-family: 'DM Serif Display', serif; font-size: 3.2rem; color: var(--lh); }
+  .countin-lbl { font-size: 0.6rem; color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; }
+  .tracks { display: flex; flex-direction: column; gap: 0.75rem; }
+  .track { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 0.85rem; position: relative; overflow: hidden; transition: border-color 0.2s, background 0.2s; }
+  .track::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+  .track.rh::before { background: var(--rh); } .track.lh::before { background: var(--lh); }
+  .track.recording { border-color: var(--danger); animation: pring 1.2s ease-in-out infinite; }
+  @keyframes pring { 0%,100%{box-shadow:0 0 0 0 rgba(255,77,77,0.25)} 50%{box-shadow:0 0 0 6px rgba(255,77,77,0)} }
+  .track.rh.done { background: var(--rh-dim); border-color: rgba(0,229,255,0.25); }
+  .track.lh.done { background: var(--lh-dim); border-color: rgba(255,179,0,0.25); }
+  .track.playing { border-color: var(--rh); box-shadow: 0 0 16px rgba(0,229,255,0.12); }
+  .thand { font-family: 'DM Serif Display', serif; font-size: 1.1rem; min-width: 28px; }
+  .track.rh .thand { color: var(--rh); } .track.lh .thand { color: var(--lh); }
+  .tinfo { flex: 1; min-width: 0; } .tname { font-size: 0.72rem; color: var(--text); }
+  .tsub { font-size: 0.62rem; color: var(--muted); margin-top: 2px; min-height: 14px; }
+  .tright { display: flex; align-items: center; gap: 8px; }
+  .ttimer { font-size: 0.68rem; color: var(--danger); min-width: 32px; display: none; }
+  .track.recording .ttimer { display: block; }
+  .tnotes { font-size: 0.62rem; color: var(--muted); min-width: 52px; text-align: right; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: 7px; border: 1px solid; font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: all 0.15s; white-space: nowrap; background: transparent; }
+  .btn:disabled { opacity: 0.28; cursor: not-allowed; }
+  .idle { border-color: var(--border); color: var(--muted); }
+  .idle:not(:disabled):hover { border-color: var(--danger); color: var(--danger); }
+  .recording-btn { background: var(--danger); border-color: var(--danger); color: #fff; animation: flash 1s ease-in-out infinite; }
+  @keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.72} }
+  .done-btn { border-color: var(--success); color: var(--success); }
+  .bdot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .dl-btn { width: 100%; padding: 0.95rem; border-radius: 12px; border: none; font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 1rem; }
+  .dl-btn:disabled { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); cursor: not-allowed; }
+  .dl-btn.ready { background: linear-gradient(135deg, var(--rh), #00b8d4); color: #000; font-weight: 500; box-shadow: 0 0 24px rgba(0,229,255,0.2); }
+  .dl-btn.ready:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(0,229,255,0.35); }
+  .rst-btn { width: 100%; padding: 0.55rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); cursor: pointer; transition: all 0.15s; margin-top: 0.5rem; }
+  .rst-btn:hover { border-color: var(--muted); color: var(--text); }
+  .instructions { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; font-size: 0.65rem; color: var(--muted); line-height: 1.9; }
+  .instructions strong { color: var(--text); }
+  code { font-family: 'DM Mono', monospace; color: var(--rh); font-size: 0.62rem; }
+  .toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 16px; font-size: 0.7rem; color: var(--text); opacity: 0; transition: all 0.3s; pointer-events: none; white-space: nowrap; z-index: 999; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">Piano <span>MIDI</span> Recorder</div>
+    <div class="tagline">For Teachers · Two-Track Export</div>
+    <div class="midi-pill" id="midiPill">
+      <span class="midi-dot"></span>
+      <span id="midiPillText">Connecting…</span>
+    </div>
+  </header>
+
+  <div class="card">
+    <div class="card-label">Song Name</div>
+    <input type="text" id="songName" placeholder="e.g. Twinkle Twinkle" autocomplete="off" spellcheck="false">
+    <div style="margin-top:0.75rem">
+      <div class="card-label">MIDI Device</div>
+      <select id="deviceSelect"><option value="">— searching… —</option></select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Metronome</div>
+    <div class="metro-grid">
+      <div class="field">
+        <label>BPM</label>
+        <div class="num-wrap">
+          <button class="nbtn" onclick="nudge('bpm',-1)">−</button>
+          <input type="number" id="bpm" value="80" min="30" max="240">
+          <button class="nbtn" onclick="nudge('bpm',1)">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Beats / Bar</label>
+        <div class="num-wrap">
+          <button class="nbtn" onclick="nudge('beats',-1)">−</button>
+          <input type="number" id="beats" value="4" min="2" max="12">
+          <button class="nbtn" onclick="nudge('beats',1)">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Count-in Bars</label>
+        <div class="num-wrap">
+          <button class="nbtn" onclick="nudge('countin',-1)">−</button>
+          <input type="number" id="countin" value="1" min="0" max="4">
+          <button class="nbtn" onclick="nudge('countin',1)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quantize -->
+    <div class="q-section">
+      <div class="q-row">
+        <label>Quantize</label>
+        <select id="qGrid" onchange="updateQHint()">
+          <option value="0">Off — keep as played</option>
+          <option value="4">1/4 note — beginner</option>
+          <option value="8" selected>1/8 note — early levels</option>
+          <option value="8t">1/8 triplet — compound time</option>
+          <option value="16">1/16 note — intermediate</option>
+          <option value="16t">1/16 triplet — advanced</option>
+          <option value="32">1/32 note — grace notes / advanced</option>
+        </select>
+      </div>
+      <div class="q-hint" id="qHint">Snaps notes to nearest <span>1/8 note</span> — good for early levels (Prep A–Level 2)</div>
+    </div>
+
+    <div class="beat-bar" id="beatBar"></div>
+    <div class="countin-box" id="countinBox">
+      <div class="countin-num" id="countinNum">4</div>
+      <div class="countin-lbl">Count-in</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Tracks</div>
+    <div class="tracks">
+      <div class="track rh" id="trackRH">
+        <div class="thand">RH</div>
+        <div class="tinfo">
+          <div class="tname">Right Hand</div>
+          <div class="tsub" id="rhSub">Ready to record</div>
+        </div>
+        <div class="tright">
+          <span class="tnotes" id="rhNotes"></span>
+          <span class="ttimer" id="rhTimer">0:00</span>
+          <button class="btn idle" id="rhBtn" onclick="handleTrack('rh')">
+            <span class="bdot"></span> Record
+          </button>
+        </div>
+      </div>
+      <div class="track lh" id="trackLH">
+        <div class="thand">LH</div>
+        <div class="tinfo">
+          <div class="tname">Left Hand</div>
+          <div class="tsub" id="lhSub">Ready to record</div>
+        </div>
+        <div class="tright">
+          <span class="tnotes" id="lhNotes"></span>
+          <span class="ttimer" id="lhTimer">0:00</span>
+          <button class="btn idle" id="lhBtn" onclick="handleTrack('lh')">
+            <span class="bdot"></span> Record
+          </button>
+        </div>
+      </div>
+    </div>
+    <button class="dl-btn" id="dlBtn" disabled onclick="exportMidi()">↓ Download .mid file</button>
+    <button class="rst-btn" onclick="resetAll()">Start Over</button>
+  </div>
+
+  <div class="instructions">
+    <strong>How to use:</strong><br>
+    1. Connect your piano via USB and allow MIDI access when Chrome asks<br>
+    2. Type the song name, set BPM / time signature / count-in<br>
+    3. Choose a quantize grid — <strong>1/4</strong> for beginners, <strong>1/8</strong> for early levels, <strong>1/16</strong> for intermediate, <strong>1/32</strong> for grace notes &amp; advanced<br>
+    4. Hit <strong>Record RH</strong> — metronome counts in, play right hand, then Stop<br>
+    5. Hit <strong>Record LH</strong> — RH plays back so you can record in sync<br>
+    6. Download → drop the <code>.mid</code> file into <code>assets/midi/</code>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Audio context ─────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function click(down) {
+  const ctx = getAudio();
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.connect(g); g.connect(ctx.destination);
+  o.frequency.value = down ? 1200 : 900;
+  g.gain.setValueAtTime(0.38, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.065);
+  o.start(); o.stop(ctx.currentTime + 0.065);
+}
+
+// ── MIDI ──────────────────────────────────────────────────────────────────────
+let midiAccess = null, selInput = null;
+async function initMidi() {
+  if (!navigator.requestMIDIAccess) { setPill('error','Web MIDI not supported — use Chrome or Edge'); return; }
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    buildDeviceList(); midiAccess.onstatechange = buildDeviceList;
+  } catch(e) { setPill('error','MIDI access denied'); }
+}
+function buildDeviceList() {
+  const sel = document.getElementById('deviceSelect');
+  const inputs = Array.from(midiAccess.inputs.values());
+  sel.innerHTML = '';
+  if (!inputs.length) { sel.innerHTML='<option>— no MIDI devices found —</option>'; setPill('error','No device found'); return; }
+  inputs.forEach(i => { const o=document.createElement('option'); o.value=i.id; o.textContent=i.name; sel.appendChild(o); });
+  setPill('connected', inputs[0].name); hookInput(inputs[0].id);
+  sel.onchange = () => hookInput(sel.value);
+}
+function hookInput(id) {
+  if (selInput) selInput.onmidimessage = null;
+  selInput = midiAccess.inputs.get(id);
+  if (!selInput) return;
+  setPill('connected', selInput.name);
+  selInput.onmidimessage = onMidi;
+}
+function setPill(cls, txt) {
+  document.getElementById('midiPill').className = 'midi-pill ' + cls;
+  document.getElementById('midiPillText').textContent = txt;
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+const S = {
+  rh: { ev:[], rec:false, done:false, t0:null, ticker:null },
+  lh: { ev:[], rec:false, done:false, t0:null, ticker:null }
+};
+let metro=null, beat=0, beatsPerBar=4, ciLeft=0, inCI=false, recHand=null;
+
+function onMidi(msg) {
+  const [st, note, vel] = msg.data;
+  const type = st & 0xF0;
+  if (recHand && S[recHand].rec) {
+    S[recHand].ev.push({ type, note, vel, time: performance.now() - S[recHand].t0 });
+    const nc = S[recHand].ev.filter(e=>e.type===0x90&&e.vel>0).length;
+    document.getElementById(recHand+'Notes').textContent = nc + ' notes';
+  }
+}
+
+// ── Quantize engine ───────────────────────────────────────────────────────────
+//
+// Grid options and their subdivisions per quarter note:
+//   "0"   = Off
+//   "4"   = quarter note    → 1 sub per beat
+//   "8"   = eighth note     → 2 subs per beat
+//   "8t"  = eighth triplet  → 3 subs per beat
+//   "16"  = sixteenth note  → 4 subs per beat
+//   "16t" = 16th triplet    → 6 subs per beat
+//   "32"  = 32nd note       → 8 subs per beat  ← grace notes / advanced
+//
+// How it works:
+//   1. Convert each event's recorded time (ms) to a real-valued position
+//      on the quantize grid.
+//   2. Round to the nearest grid slot.
+//   3. Shift note-offs by the same delta as their paired note-on so that
+//      note duration is preserved exactly — only the attack time changes.
+
+const Q_SUBS = { '0':0, '4':1, '8':2, '8t':3, '16':4, '16t':6, '32':8 };
+
+function quantizeEvents(events, bpm, gridKey) {
+  const subs = Q_SUBS[gridKey] ?? 0;
+  if (!subs) return events;                       // Off — return as-is
+
+  const msPerBeat = 60000 / bpm;
+  const gridMs    = msPerBeat / subs;             // ms per grid slot
+
+  // Track the shift applied to each active note-on so note-offs follow.
+  const pendingShift = new Map();
+
+  return events.map(ev => {
+    const isOn  = ev.type === 0x90 && ev.vel > 0;
+    const isOff = ev.type === 0x80 || (ev.type === 0x90 && ev.vel === 0);
+
+    if (isOn) {
+      const snapped = Math.round(ev.time / gridMs) * gridMs;
+      pendingShift.set(ev.note, snapped - ev.time);
+      return { ...ev, time: Math.max(0, snapped) };
+    }
+
+    if (isOff) {
+      const shift = pendingShift.get(ev.note) ?? 0;
+      pendingShift.delete(ev.note);
+      return { ...ev, time: Math.max(0, ev.time + shift) };
+    }
+
+    return ev; // pass through all other MIDI messages unchanged
+  });
+}
+
+// ── Quantize hint ─────────────────────────────────────────────────────────────
+const Q_HINTS = {
+  '0':   'No quantization — notes stay exactly as played',
+  '4':   'Snaps to nearest <span>1/4 note</span> — best for beginners (Prep A–Prep B)',
+  '8':   'Snaps to nearest <span>1/8 note</span> — good for early levels (Prep A–Level 2)',
+  '8t':  'Snaps to nearest <span>1/8 triplet</span> — for compound or swing time',
+  '16':  'Snaps to nearest <span>1/16 note</span> — intermediate levels (Level 3–6)',
+  '16t': 'Snaps to nearest <span>1/16 triplet</span> — advanced triplet passages',
+  '32':  'Snaps to nearest <span>1/32 note</span> — grace notes &amp; advanced levels (7–ARCT)',
+};
+function updateQHint() {
+  const key = document.getElementById('qGrid').value;
+  document.getElementById('qHint').innerHTML = Q_HINTS[key] ?? '';
+}
+
+// ── Metronome ─────────────────────────────────────────────────────────────────
+function startMetro(hand, onDone) {
+  const bpm = +document.getElementById('bpm').value || 80;
+  beatsPerBar = +document.getElementById('beats').value || 4;
+  const ciBars = +document.getElementById('countin').value || 0;
+  const ms = 60000 / bpm;
+  ciLeft = ciBars * beatsPerBar; inCI = ciLeft > 0; beat = 0;
+  rebuildDots();
+  if (inCI) showCI(beatsPerBar);
+  metro = setInterval(() => {
+    const bib = beat % beatsPerBar;
+    click(bib === 0); flashDot(bib, inCI);
+    if (inCI) {
+      ciLeft--;
+      const bnum = beatsPerBar - (ciLeft % beatsPerBar);
+      updateCI(bnum > beatsPerBar ? 1 : bnum);
+      if (ciLeft <= 0) {
+        inCI=false; hideCI(); recHand=hand;
+        S[hand].t0=performance.now(); S[hand].rec=true; onDone();
+      }
+    }
+    beat++;
+  }, ms);
+  if (ciBars === 0) {
+    recHand=hand; S[hand].t0=performance.now(); S[hand].rec=true; onDone();
+  }
+}
+function stopMetro() { clearInterval(metro); metro=null; beat=0; clearDots(); hideCI(); }
+
+// ── Beat dots ─────────────────────────────────────────────────────────────────
+function rebuildDots() {
+  const n=+document.getElementById('beats').value||4;
+  const bar=document.getElementById('beatBar'); bar.innerHTML='';
+  for(let i=0;i<n;i++){const d=document.createElement('div');d.className='beat-dot'+(inCI?' dim':'');d.id='bd'+i;bar.appendChild(d);}
+}
+function flashDot(bib,ci) {
+  const n=+document.getElementById('beats').value||4;
+  for(let i=0;i<n;i++){const d=document.getElementById('bd'+i);if(d)d.className='beat-dot'+(ci?' dim':'');}
+  const d=document.getElementById('bd'+bib);
+  if(d){d.className='beat-dot lit'+(bib===0?' down':'')+(ci?' dim':'');setTimeout(()=>{if(d)d.className='beat-dot'+(ci?' dim':'');},130);}
+}
+function clearDots(){const n=+document.getElementById('beats').value||4;for(let i=0;i<n;i++){const d=document.getElementById('bd'+i);if(d)d.className='beat-dot';}}
+function showCI(bpb){document.getElementById('countinBox').classList.add('on');document.getElementById('countinNum').textContent=bpb;}
+function updateCI(n){const el=document.getElementById('countinNum');el.textContent=n;el.style.animation='none';el.offsetHeight;el.style.animation='';}
+function hideCI(){document.getElementById('countinBox').classList.remove('on');}
+
+// ── RH Playback ───────────────────────────────────────────────────────────────
+let pbTimers=[], activeNotes=new Map();
+function midiHz(n){return 440*Math.pow(2,(n-69)/12);}
+function playNote(note,vel){const ctx=getAudio();const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=midiHz(note);g.gain.setValueAtTime((vel/127)*0.35,ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+2.5);o.connect(g);g.connect(ctx.destination);o.start();activeNotes.set(note,{o,g});}
+function stopNote(note){const n=activeNotes.get(note);if(n){try{n.g.gain.exponentialRampToValueAtTime(0.001,getAudio().currentTime+0.05);n.o.stop(getAudio().currentTime+0.06);}catch(e){}activeNotes.delete(note);}}
+function startRHPlayback(){S.rh.ev.forEach(ev=>{const t=setTimeout(()=>{if(ev.type===0x90&&ev.vel>0)playNote(ev.note,ev.vel);else if(ev.type===0x80||(ev.type===0x90&&ev.vel===0))stopNote(ev.note);},ev.time);pbTimers.push(t);});document.getElementById('trackRH').classList.add('playing');document.getElementById('rhSub').textContent='▶ Playing back…';}
+function stopRHPlayback(){pbTimers.forEach(clearTimeout);pbTimers=[];activeNotes.forEach((_,n)=>stopNote(n));activeNotes.clear();document.getElementById('trackRH').classList.remove('playing');const nc=S.rh.ev.filter(e=>e.type===0x90&&e.vel>0).length;document.getElementById('rhSub').textContent=nc+' notes recorded';}
+
+// ── Track control ─────────────────────────────────────────────────────────────
+function handleTrack(hand){const s=S[hand];if(s.done)return;if(!s.rec&&!inCI&&!metro){beginRec(hand);}else{endRec(hand);}}
+function beginRec(hand){
+  getAudio().resume();
+  const other=hand==='rh'?'lh':'rh';
+  if(!S[other].done)document.getElementById(other+'Btn').disabled=true;
+  const btn=document.getElementById(hand+'Btn');
+  btn.className='btn recording-btn'; btn.innerHTML='<span class="bdot"></span> Stop';
+  document.getElementById(hand+'Sub').textContent='Counting in…';
+  const ciBars=+document.getElementById('countin').value||0;
+  rebuildDots(); if(ciBars>0)showCI(+document.getElementById('beats').value||4);
+  startMetro(hand,()=>{
+    document.getElementById('track'+hand.toUpperCase()).className='track '+hand+' recording';
+    document.getElementById(hand+'Sub').textContent='Recording…';
+    startTicker(hand);
+    if(hand==='lh'&&S.rh.done)startRHPlayback();
+  });
+}
+function endRec(hand){
+  stopMetro();
+  if(hand==='lh')stopRHPlayback();
+  S[hand].rec=false; S[hand].done=true; recHand=null;
+  clearInterval(S[hand].ticker);
+  const nc=S[hand].ev.filter(e=>e.type===0x90&&e.vel>0).length;
+  const btn=document.getElementById(hand+'Btn');
+  btn.className='btn done-btn'; btn.innerHTML='✓ Done'; btn.disabled=true;
+  document.getElementById('track'+hand.toUpperCase()).className='track '+hand+' done';
+  document.getElementById(hand+'Sub').textContent=nc+' notes recorded';
+  const other=hand==='rh'?'lh':'rh';
+  if(!S[other].done)document.getElementById(other+'Btn').disabled=false;
+  if(S.rh.done&&S.lh.done){const dl=document.getElementById('dlBtn');dl.disabled=false;dl.className='dl-btn ready';toast('Both tracks recorded — ready to download!');}
+}
+function startTicker(hand){const el=document.getElementById(hand+'Timer');S[hand].ticker=setInterval(()=>{if(!S[hand].t0)return;const s=Math.floor((performance.now()-S[hand].t0)/1000);el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},500);}
+
+// ── Nudge ─────────────────────────────────────────────────────────────────────
+function nudge(id,d){const el=document.getElementById(id);el.value=Math.min(+el.max,Math.max(+el.min,+el.value+d));if(id==='beats')rebuildDots();}
+
+// ── Export MIDI ───────────────────────────────────────────────────────────────
+function exportMidi() {
+  const name = document.getElementById('songName').value.trim() || 'recording';
+  const fn = name.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'') + '.mid';
+  const bpm = +document.getElementById('bpm').value || 80;
+  const gridKey = document.getElementById('qGrid').value;
+  const tempo = Math.round(60000000 / bpm);
+  const tpb = 480;
+
+  // Apply quantization to both tracks before export
+  const rhQ = quantizeEvents(S.rh.ev, bpm, gridKey);
+  const lhQ = quantizeEvents(S.lh.ev, bpm, gridKey);
+
+  const bytes = concat([hdr(tpb), tempoTrk(tempo), noteTrk(rhQ,0,tpb,tempo), noteTrk(lhQ,1,tpb,tempo)]);
+  const blob = new Blob([bytes], { type:'audio/midi' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=fn; a.click();
+  URL.revokeObjectURL(url);
+
+  const label = gridKey === '0' ? 'no quantization' : gridKey + ' note grid';
+  toast('Saved as ' + fn + ' (' + label + ')');
+}
+
+function hdr(tpb){return new Uint8Array([0x4D,0x54,0x68,0x64,0,0,0,6,0,1,0,3,(tpb>>8)&0xFF,tpb&0xFF]);}
+function tempoTrk(t){return trk(new Uint8Array([0,0xFF,0x51,3,(t>>16)&0xFF,(t>>8)&0xFF,t&0xFF,0,0xFF,0x2F,0]));}
+function noteTrk(ev,ch,tpb,tempo){
+  const tpm=tpb/(tempo/1000);
+  const sorted=[...ev].sort((a,b)=>a.time-b.time);
+  const b=[]; let last=0;
+  for(const e of sorted){const tick=Math.round(e.time*tpm),d=Math.max(0,tick-last);last=tick;vl(b,d);b.push((e.type|ch)&0xFF,e.note&0x7F,e.vel&0x7F);}
+  b.push(0,0xFF,0x2F,0);
+  return trk(new Uint8Array(b));
+}
+function trk(d){return concat([new Uint8Array([0x4D,0x54,0x72,0x6B,(d.length>>24)&0xFF,(d.length>>16)&0xFF,(d.length>>8)&0xFF,d.length&0xFF]),d]);}
+function vl(arr,v){if(v<0x80){arr.push(v);return;}const b=[];b.push(v&0x7F);v>>=7;while(v>0){b.push((v&0x7F)|0x80);v>>=7;}for(let i=b.length-1;i>=0;i--)arr.push(b[i]);}
+function concat(arrays){const tot=arrays.reduce((s,a)=>s+a.length,0),out=new Uint8Array(tot);let off=0;for(const a of arrays){out.set(a,off);off+=a.length;}return out;}
+
+// ── Reset ─────────────────────────────────────────────────────────────────────
+function resetAll(){
+  stopMetro(); stopRHPlayback();
+  for(const h of['rh','lh']){
+    clearInterval(S[h].ticker);
+    S[h].ev=[]; S[h].rec=false; S[h].done=false; S[h].t0=null;
+    const btn=document.getElementById(h+'Btn');
+    btn.className='btn idle'; btn.innerHTML='<span class="bdot"></span> Record'; btn.disabled=false;
+    document.getElementById('track'+h.toUpperCase()).className='track '+h;
+    document.getElementById(h+'Sub').textContent='Ready to record';
+    document.getElementById(h+'Notes').textContent='';
+    document.getElementById(h+'Timer').textContent='0:00';
+  }
+  const dl=document.getElementById('dlBtn'); dl.disabled=true; dl.className='dl-btn';
+  clearDots();
+}
+
+let toastT;
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),3000);}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+rebuildDots();
+document.getElementById('beats').oninput = () => rebuildDots();
+updateQHint();
+initMidi();
+</script>
+</body>
+</html>
