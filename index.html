@@ -11,6 +11,7 @@
     --bg: #0e0e10; --surface: #17171a; --surface2: #1f1f24; --border: #2a2a30;
     --rh: #00E5FF; --lh: #FFB300; --rh-dim: rgba(0,229,255,0.10); --lh-dim: rgba(255,179,0,0.10);
     --text: #f0efe8; --muted: #7a7a85; --danger: #ff4d4d; --success: #00e676;
+    --rerec: #a78bfa;
   }
   body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem 4rem; }
   body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(255,255,255,.013) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.013) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; }
@@ -38,15 +39,12 @@
   .num-wrap input::-webkit-inner-spin-button { -webkit-appearance: none; }
   .nbtn { background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 0 10px; font-size: 1rem; line-height: 1; transition: color 0.15s; user-select: none; }
   .nbtn:hover { color: var(--text); }
-
-  /* ── Quantize ── */
   .q-section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
   .q-row { display: flex; align-items: center; gap: 0.75rem; }
   .q-row label { font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; min-width: 60px; }
   .q-row select { flex: 1; padding: 0.55rem 0.8rem; font-size: 0.78rem; }
   .q-hint { font-size: 0.58rem; color: var(--muted); margin-top: 0.5rem; line-height: 1.6; }
   .q-hint span { color: var(--rh); }
-
   .beat-bar { display: flex; gap: 6px; margin-top: 1rem; justify-content: center; flex-wrap: wrap; min-height: 34px; align-items: center; }
   .beat-dot { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface2); transition: background 0.05s, border-color 0.05s, transform 0.05s, box-shadow 0.05s; }
   .beat-dot.lit { background: var(--rh); border-color: var(--rh); transform: scale(1.22); box-shadow: 0 0 12px rgba(0,229,255,0.5); }
@@ -56,7 +54,8 @@
   .countin-box.on { display: block; }
   .countin-num { font-family: 'DM Serif Display', serif; font-size: 3.2rem; color: var(--lh); }
   .countin-lbl { font-size: 0.6rem; color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; }
-  .tracks { display: flex; flex-direction: column; gap: 0.75rem; }
+  .tracks { display: flex; flex-direction: column; gap: 0.5rem; }
+  .track-group { display: flex; flex-direction: column; gap: 0; }
   .track { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 0.85rem; position: relative; overflow: hidden; transition: border-color 0.2s, background 0.2s; }
   .track::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
   .track.rh::before { background: var(--rh); } .track.lh::before { background: var(--lh); }
@@ -65,6 +64,8 @@
   .track.rh.done { background: var(--rh-dim); border-color: rgba(0,229,255,0.25); }
   .track.lh.done { background: var(--lh-dim); border-color: rgba(255,179,0,0.25); }
   .track.playing { border-color: var(--rh); box-shadow: 0 0 16px rgba(0,229,255,0.12); }
+  .rerec-row { display: none; justify-content: flex-end; padding: 5px 6px 2px; }
+  .rerec-row.visible { display: flex; }
   .thand { font-family: 'DM Serif Display', serif; font-size: 1.1rem; min-width: 28px; }
   .track.rh .thand { color: var(--rh); } .track.lh .thand { color: var(--lh); }
   .tinfo { flex: 1; min-width: 0; } .tname { font-size: 0.72rem; color: var(--text); }
@@ -81,6 +82,8 @@
   @keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.72} }
   .done-btn { border-color: var(--success); color: var(--success); }
   .bdot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .rerec-btn { border-color: rgba(167,139,250,0.5); color: var(--rerec); font-size: 0.56rem; padding: 4px 10px; border-radius: 6px; }
+  .rerec-btn:not(:disabled):hover { background: rgba(167,139,250,0.1); border-color: var(--rerec); }
   .dl-btn { width: 100%; padding: 0.95rem; border-radius: 12px; border: none; font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 1rem; }
   .dl-btn:disabled { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); cursor: not-allowed; }
   .dl-btn.ready { background: linear-gradient(135deg, var(--rh), #00b8d4); color: #000; font-weight: 500; box-shadow: 0 0 24px rgba(0,229,255,0.2); }
@@ -144,7 +147,6 @@
       </div>
     </div>
 
-    <!-- Quantize -->
     <div class="q-section">
       <div class="q-row">
         <label>Quantize</label>
@@ -171,37 +173,50 @@
   <div class="card">
     <div class="card-label">Tracks</div>
     <div class="tracks">
-      <div class="track rh" id="trackRH">
-        <div class="thand">RH</div>
-        <div class="tinfo">
-          <div class="tname">Right Hand</div>
-          <div class="tsub" id="rhSub">Ready to record</div>
+
+      <div class="track-group">
+        <div class="track rh" id="trackRH">
+          <div class="thand">RH</div>
+          <div class="tinfo">
+            <div class="tname">Right Hand</div>
+            <div class="tsub" id="rhSub">Ready to record</div>
+          </div>
+          <div class="tright">
+            <span class="tnotes" id="rhNotes"></span>
+            <span class="ttimer" id="rhTimer">0:00</span>
+            <button class="btn idle" id="rhBtn" onclick="handleTrack('rh')">
+              <span class="bdot"></span> Record
+            </button>
+          </div>
         </div>
-        <div class="tright">
-          <span class="tnotes" id="rhNotes"></span>
-          <span class="ttimer" id="rhTimer">0:00</span>
-          <button class="btn idle" id="rhBtn" onclick="handleTrack('rh')">
-            <span class="bdot"></span> Record
-          </button>
-        </div>
-      </div>
-      <div class="track lh" id="trackLH">
-        <div class="thand">LH</div>
-        <div class="tinfo">
-          <div class="tname">Left Hand</div>
-          <div class="tsub" id="lhSub">Ready to record</div>
-        </div>
-        <div class="tright">
-          <span class="tnotes" id="lhNotes"></span>
-          <span class="ttimer" id="lhTimer">0:00</span>
-          <button class="btn idle" id="lhBtn" onclick="handleTrack('lh')">
-            <span class="bdot"></span> Record
-          </button>
+        <div class="rerec-row" id="rhRerecRow">
+          <button class="btn rerec-btn" onclick="rerecTrack('rh')">↺ Re-record Right Hand</button>
         </div>
       </div>
+
+      <div class="track-group">
+        <div class="track lh" id="trackLH">
+          <div class="thand">LH</div>
+          <div class="tinfo">
+            <div class="tname">Left Hand</div>
+            <div class="tsub" id="lhSub">Ready to record</div>
+          </div>
+          <div class="tright">
+            <span class="tnotes" id="lhNotes"></span>
+            <span class="ttimer" id="lhTimer">0:00</span>
+            <button class="btn idle" id="lhBtn" onclick="handleTrack('lh')">
+              <span class="bdot"></span> Record
+            </button>
+          </div>
+        </div>
+        <div class="rerec-row" id="lhRerecRow">
+          <button class="btn rerec-btn" onclick="rerecTrack('lh')">↺ Re-record Left Hand</button>
+        </div>
+      </div>
+
     </div>
     <button class="dl-btn" id="dlBtn" disabled onclick="exportMidi()">↓ Download .mid file</button>
-    <button class="rst-btn" onclick="resetAll()">Start Over</button>
+    <button class="rst-btn" onclick="resetAll()">Start Over (both tracks)</button>
   </div>
 
   <div class="instructions">
@@ -211,7 +226,8 @@
     3. Choose a quantize grid — <strong>1/4</strong> for beginners, <strong>1/8</strong> for early levels, <strong>1/16</strong> for intermediate, <strong>1/32</strong> for grace notes &amp; advanced<br>
     4. Hit <strong>Record RH</strong> — metronome counts in, play right hand, then Stop<br>
     5. Hit <strong>Record LH</strong> — RH plays back so you can record in sync<br>
-    6. Download → drop the <code>.mid</code> file into <code>assets/midi/</code>
+    6. Made a mistake? Hit <strong style="color:var(--rerec)">↺ Re-record</strong> under that hand — the other track stays safe<br>
+    7. Download → drop the <code>.mid</code> file into <code>assets/midi/</code>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -281,56 +297,29 @@ function onMidi(msg) {
 }
 
 // ── Quantize engine ───────────────────────────────────────────────────────────
-//
-// Grid options and their subdivisions per quarter note:
-//   "0"   = Off
-//   "4"   = quarter note    → 1 sub per beat
-//   "8"   = eighth note     → 2 subs per beat
-//   "8t"  = eighth triplet  → 3 subs per beat
-//   "16"  = sixteenth note  → 4 subs per beat
-//   "16t" = 16th triplet    → 6 subs per beat
-//   "32"  = 32nd note       → 8 subs per beat  ← grace notes / advanced
-//
-// How it works:
-//   1. Convert each event's recorded time (ms) to a real-valued position
-//      on the quantize grid.
-//   2. Round to the nearest grid slot.
-//   3. Shift note-offs by the same delta as their paired note-on so that
-//      note duration is preserved exactly — only the attack time changes.
-
 const Q_SUBS = { '0':0, '4':1, '8':2, '8t':3, '16':4, '16t':6, '32':8 };
-
 function quantizeEvents(events, bpm, gridKey) {
   const subs = Q_SUBS[gridKey] ?? 0;
-  if (!subs) return events;                       // Off — return as-is
-
+  if (!subs) return events;
   const msPerBeat = 60000 / bpm;
-  const gridMs    = msPerBeat / subs;             // ms per grid slot
-
-  // Track the shift applied to each active note-on so note-offs follow.
+  const gridMs    = msPerBeat / subs;
   const pendingShift = new Map();
-
   return events.map(ev => {
     const isOn  = ev.type === 0x90 && ev.vel > 0;
     const isOff = ev.type === 0x80 || (ev.type === 0x90 && ev.vel === 0);
-
     if (isOn) {
       const snapped = Math.round(ev.time / gridMs) * gridMs;
       pendingShift.set(ev.note, snapped - ev.time);
       return { ...ev, time: Math.max(0, snapped) };
     }
-
     if (isOff) {
       const shift = pendingShift.get(ev.note) ?? 0;
       pendingShift.delete(ev.note);
       return { ...ev, time: Math.max(0, ev.time + shift) };
     }
-
-    return ev; // pass through all other MIDI messages unchanged
+    return ev;
   });
 }
-
-// ── Quantize hint ─────────────────────────────────────────────────────────────
 const Q_HINTS = {
   '0':   'No quantization — notes stay exactly as played',
   '4':   'Snaps to nearest <span>1/4 note</span> — best for beginners (Prep A–Prep B)',
@@ -399,7 +388,7 @@ function stopNote(note){const n=activeNotes.get(note);if(n){try{n.g.gain.exponen
 function startRHPlayback(){S.rh.ev.forEach(ev=>{const t=setTimeout(()=>{if(ev.type===0x90&&ev.vel>0)playNote(ev.note,ev.vel);else if(ev.type===0x80||(ev.type===0x90&&ev.vel===0))stopNote(ev.note);},ev.time);pbTimers.push(t);});document.getElementById('trackRH').classList.add('playing');document.getElementById('rhSub').textContent='▶ Playing back…';}
 function stopRHPlayback(){pbTimers.forEach(clearTimeout);pbTimers=[];activeNotes.forEach((_,n)=>stopNote(n));activeNotes.clear();document.getElementById('trackRH').classList.remove('playing');const nc=S.rh.ev.filter(e=>e.type===0x90&&e.vel>0).length;document.getElementById('rhSub').textContent=nc+' notes recorded';}
 
-// ── Track control ─────────────────────────────────────────────────────────────
+// ── Track control — UNCHANGED from original ───────────────────────────────────
 function handleTrack(hand){const s=S[hand];if(s.done)return;if(!s.rec&&!inCI&&!metro){beginRec(hand);}else{endRec(hand);}}
 function beginRec(hand){
   getAudio().resume();
@@ -429,9 +418,26 @@ function endRec(hand){
   document.getElementById(hand+'Sub').textContent=nc+' notes recorded';
   const other=hand==='rh'?'lh':'rh';
   if(!S[other].done)document.getElementById(other+'Btn').disabled=false;
+  document.getElementById(hand+'RerecRow').classList.add('visible');
   if(S.rh.done&&S.lh.done){const dl=document.getElementById('dlBtn');dl.disabled=false;dl.className='dl-btn ready';toast('Both tracks recorded — ready to download!');}
 }
 function startTicker(hand){const el=document.getElementById(hand+'Timer');S[hand].ticker=setInterval(()=>{if(!S[hand].t0)return;const s=Math.floor((performance.now()-S[hand].t0)/1000);el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},500);}
+
+// ── Per-track re-record ───────────────────────────────────────────────────────
+function rerecTrack(hand) {
+  if (metro || recHand) return;
+  clearInterval(S[hand].ticker);
+  S[hand].ev=[]; S[hand].rec=false; S[hand].done=false; S[hand].t0=null;
+  const btn=document.getElementById(hand+'Btn');
+  btn.className='btn idle'; btn.innerHTML='<span class="bdot"></span> Record'; btn.disabled=false;
+  document.getElementById(hand+'RerecRow').classList.remove('visible');
+  document.getElementById('track'+hand.toUpperCase()).className='track '+hand;
+  document.getElementById(hand+'Sub').textContent='Ready to record';
+  document.getElementById(hand+'Notes').textContent='';
+  document.getElementById(hand+'Timer').textContent='0:00';
+  const dl=document.getElementById('dlBtn'); dl.disabled=true; dl.className='dl-btn';
+  toast((hand==='rh'?'Right':'Left')+' hand cleared — ready to re-record');
+}
 
 // ── Nudge ─────────────────────────────────────────────────────────────────────
 function nudge(id,d){const el=document.getElementById(id);el.value=Math.min(+el.max,Math.max(+el.min,+el.value+d));if(id==='beats')rebuildDots();}
@@ -444,21 +450,16 @@ function exportMidi() {
   const gridKey = document.getElementById('qGrid').value;
   const tempo = Math.round(60000000 / bpm);
   const tpb = 480;
-
-  // Apply quantization to both tracks before export
   const rhQ = quantizeEvents(S.rh.ev, bpm, gridKey);
   const lhQ = quantizeEvents(S.lh.ev, bpm, gridKey);
-
   const bytes = concat([hdr(tpb), tempoTrk(tempo), noteTrk(rhQ,0,tpb,tempo), noteTrk(lhQ,1,tpb,tempo)]);
   const blob = new Blob([bytes], { type:'audio/midi' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href=url; a.download=fn; a.click();
   URL.revokeObjectURL(url);
-
   const label = gridKey === '0' ? 'no quantization' : gridKey + ' note grid';
   toast('Saved as ' + fn + ' (' + label + ')');
 }
-
 function hdr(tpb){return new Uint8Array([0x4D,0x54,0x68,0x64,0,0,0,6,0,1,0,3,(tpb>>8)&0xFF,tpb&0xFF]);}
 function tempoTrk(t){return trk(new Uint8Array([0,0xFF,0x51,3,(t>>16)&0xFF,(t>>8)&0xFF,t&0xFF,0,0xFF,0x2F,0]));}
 function noteTrk(ev,ch,tpb,tempo){
@@ -473,7 +474,7 @@ function trk(d){return concat([new Uint8Array([0x4D,0x54,0x72,0x6B,(d.length>>24
 function vl(arr,v){if(v<0x80){arr.push(v);return;}const b=[];b.push(v&0x7F);v>>=7;while(v>0){b.push((v&0x7F)|0x80);v>>=7;}for(let i=b.length-1;i>=0;i--)arr.push(b[i]);}
 function concat(arrays){const tot=arrays.reduce((s,a)=>s+a.length,0),out=new Uint8Array(tot);let off=0;for(const a of arrays){out.set(a,off);off+=a.length;}return out;}
 
-// ── Reset ─────────────────────────────────────────────────────────────────────
+// ── Reset all ─────────────────────────────────────────────────────────────────
 function resetAll(){
   stopMetro(); stopRHPlayback();
   for(const h of['rh','lh']){
@@ -481,6 +482,7 @@ function resetAll(){
     S[h].ev=[]; S[h].rec=false; S[h].done=false; S[h].t0=null;
     const btn=document.getElementById(h+'Btn');
     btn.className='btn idle'; btn.innerHTML='<span class="bdot"></span> Record'; btn.disabled=false;
+    document.getElementById(h+'RerecRow').classList.remove('visible');
     document.getElementById('track'+h.toUpperCase()).className='track '+h;
     document.getElementById(h+'Sub').textContent='Ready to record';
     document.getElementById(h+'Notes').textContent='';
