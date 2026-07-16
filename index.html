@@ -32,6 +32,7 @@
   input[type=text]::placeholder { color: var(--muted); }
   input[type=text]:focus { border-color: var(--rh); }
   select { cursor: pointer; } select option { background: #1f1f24; }
+  select:disabled { opacity: 0.4; cursor: not-allowed; }
   .metro-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; align-items: end; }
   .field label { display: block; font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.4rem; }
   .num-wrap { display: flex; align-items: center; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
@@ -90,6 +91,11 @@
   .dl-btn.ready:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(0,229,255,0.35); }
   .rst-btn { width: 100%; padding: 0.55rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); cursor: pointer; transition: all 0.15s; margin-top: 0.5rem; }
   .rst-btn:hover { border-color: var(--muted); color: var(--text); }
+  .preview-btn { width: 100%; padding: 0.75rem; border-radius: 10px; border: 1px solid var(--border); background: transparent; font-family: 'DM Mono', monospace; font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); cursor: pointer; transition: all 0.15s; margin-top: 0.75rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .preview-btn:disabled { opacity: 0.28; cursor: not-allowed; }
+  .preview-btn.ready { border-color: var(--rh); color: var(--rh); }
+  .preview-btn.ready:hover { background: var(--rh-dim); }
+  .preview-btn.playing { border-color: var(--danger); color: var(--danger); animation: flash 1s ease-in-out infinite; }
   .instructions { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; font-size: 0.65rem; color: var(--muted); line-height: 1.9; }
   .instructions strong { color: var(--text); }
   code { font-family: 'DM Mono', monospace; color: var(--rh); font-size: 0.62rem; }
@@ -144,6 +150,40 @@
           <input type="number" id="countin" value="1" min="0" max="4">
           <button class="nbtn" onclick="nudge('countin',1)">+</button>
         </div>
+      </div>
+    </div>
+
+    <div class="q-section">
+      <div class="q-row" style="justify-content:space-between;">
+        <label style="min-width:auto;">Free Tempo</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:normal;font-size:0.68rem;color:var(--text);min-width:auto;">
+          <input type="checkbox" id="freeTempoToggle" onchange="toggleFreeTempo()" style="cursor:pointer;">
+          Rubato / time sig. changes — click count-in only
+        </label>
+      </div>
+      <div class="q-hint" id="freeTempoHint" style="display:none;">
+        Metronome clicks through the count-in, then stops completely — play the rest freely. Quantize is disabled below, since there's no fixed pulse to snap to.
+      </div>
+    </div>
+
+    <div class="q-section">
+      <div class="q-row" style="justify-content:space-between;">
+        <label style="min-width:auto;">Tempo</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:normal;font-size:0.68rem;color:var(--text);min-width:auto;">
+          <input type="checkbox" id="exportTempoToggle" onchange="toggleExportTempo()" style="cursor:pointer;">
+          Export at a different tempo
+        </label>
+      </div>
+      <div class="field" id="exportBpmField" style="display:none;margin-top:0.75rem;">
+        <label>Goal BPM (for export)</label>
+        <div class="num-wrap">
+          <button class="nbtn" onclick="nudge('exportBpm',-1)">−</button>
+          <input type="number" id="exportBpm" value="80" min="30" max="240">
+          <button class="nbtn" onclick="nudge('exportBpm',1)">+</button>
+        </div>
+      </div>
+      <div class="q-hint" id="exportTempoHint" style="display:none;">
+        Record at <span id="recBpmLabel">80</span> BPM, exported file plays at <span id="exportBpmLabel">80</span> BPM — same rhythm, different speed.
       </div>
     </div>
 
@@ -215,6 +255,7 @@
       </div>
 
     </div>
+    <button class="preview-btn" id="previewBtn" disabled onclick="togglePreview()">▶ Preview Both Hands</button>
     <button class="dl-btn" id="dlBtn" disabled onclick="exportMidi()">↓ Download .mid file</button>
     <button class="rst-btn" onclick="resetAll()">Start Over (both tracks)</button>
   </div>
@@ -222,12 +263,15 @@
   <div class="instructions">
     <strong>How to use:</strong><br>
     1. Connect your piano via USB and allow MIDI access when Chrome asks<br>
-    2. Type the song name, set BPM / time signature / count-in<br>
-    3. Choose a quantize grid — <strong>1/4</strong> for beginners, <strong>1/8</strong> for early levels, <strong>1/16</strong> for intermediate, <strong>1/32</strong> for grace notes &amp; advanced<br>
-    4. Hit <strong>Record RH</strong> — metronome counts in, play right hand, then Stop<br>
-    5. Hit <strong>Record LH</strong> — RH plays back so you can record in sync<br>
-    6. Made a mistake? Hit <strong style="color:var(--rerec)">↺ Re-record</strong> under that hand — the other track stays safe<br>
-    7. Download → drop the <code>.mid</code> file into <code>assets/midi/</code>
+    2. Type the song name, set BPM (your recording tempo) / time signature / count-in<br>
+    3. Optional: for pieces with rubato or mid-piece time signature changes, check <strong style="color:var(--rh)">Rubato / time sig. changes</strong> — the click plays through the count-in only, then stops<br>
+    4. Optional: check <strong style="color:var(--rh)">Export at a different tempo</strong> to record slowly and have the file play back at your goal tempo<br>
+    5. Choose a quantize grid — <strong>1/4</strong> for beginners, <strong>1/8</strong> for early levels, <strong>1/16</strong> for intermediate, <strong>1/32</strong> for grace notes &amp; advanced<br>
+    6. Hit <strong>Record RH</strong> — metronome counts in, play right hand, then Stop<br>
+    7. Hit <strong>Record LH</strong> — RH plays back so you can record in sync<br>
+    8. Made a mistake? Hit <strong style="color:var(--rerec)">↺ Re-record</strong> under that hand — the other track stays safe<br>
+    9. Hit <strong style="color:var(--rh)">▶ Preview Both Hands</strong> to hear the full piece together before exporting<br>
+    10. Download → drop the <code>.mid</code> file into <code>assets/midi/</code>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -334,11 +378,35 @@ function updateQHint() {
   document.getElementById('qHint').innerHTML = Q_HINTS[key] ?? '';
 }
 
+// ── Free tempo (rubato) — count-in click only, then silent ─────────────────────
+function toggleFreeTempo(){
+  const on = document.getElementById('freeTempoToggle').checked;
+  const qSel = document.getElementById('qGrid');
+  document.getElementById('freeTempoHint').style.display = on ? 'block' : 'none';
+  if (on) { qSel.value = '0'; qSel.disabled = true; updateQHint(); }
+  else { qSel.disabled = false; }
+}
+
+// ── Export tempo (record slow, export at goal tempo) ───────────────────────────
+function toggleExportTempo(){
+  const on = document.getElementById('exportTempoToggle').checked;
+  document.getElementById('exportBpmField').style.display = on ? 'block' : 'none';
+  document.getElementById('exportTempoHint').style.display = on ? 'block' : 'none';
+  const expEl = document.getElementById('exportBpm');
+  if (on && !expEl.dataset.touched) expEl.value = document.getElementById('bpm').value;
+  updateExportHint();
+}
+function updateExportHint(){
+  document.getElementById('recBpmLabel').textContent = document.getElementById('bpm').value;
+  document.getElementById('exportBpmLabel').textContent = document.getElementById('exportBpm').value;
+}
+
 // ── Metronome ─────────────────────────────────────────────────────────────────
 function startMetro(hand, onDone) {
   const bpm = +document.getElementById('bpm').value || 80;
   beatsPerBar = +document.getElementById('beats').value || 4;
   const ciBars = +document.getElementById('countin').value || 0;
+  const freeTempo = document.getElementById('freeTempoToggle').checked;
   const ms = 60000 / bpm;
   ciLeft = ciBars * beatsPerBar; inCI = ciLeft > 0; beat = 0;
   rebuildDots();
@@ -353,11 +421,13 @@ function startMetro(hand, onDone) {
       if (ciLeft <= 0) {
         inCI=false; hideCI(); recHand=hand;
         S[hand].t0=performance.now(); S[hand].rec=true; onDone();
+        if (freeTempo) { clearInterval(metro); metro=null; beat=0; clearDots(); }
       }
     }
     beat++;
   }, ms);
   if (ciBars === 0) {
+    if (freeTempo) { clearInterval(metro); metro=null; beat=0; clearDots(); }
     recHand=hand; S[hand].t0=performance.now(); S[hand].rec=true; onDone();
   }
 }
@@ -387,6 +457,44 @@ function playNote(note,vel){const ctx=getAudio();const o=ctx.createOscillator(),
 function stopNote(note){const n=activeNotes.get(note);if(n){try{n.g.gain.exponentialRampToValueAtTime(0.001,getAudio().currentTime+0.05);n.o.stop(getAudio().currentTime+0.06);}catch(e){}activeNotes.delete(note);}}
 function startRHPlayback(){S.rh.ev.forEach(ev=>{const t=setTimeout(()=>{if(ev.type===0x90&&ev.vel>0)playNote(ev.note,ev.vel);else if(ev.type===0x80||(ev.type===0x90&&ev.vel===0))stopNote(ev.note);},ev.time);pbTimers.push(t);});document.getElementById('trackRH').classList.add('playing');document.getElementById('rhSub').textContent='▶ Playing back…';}
 function stopRHPlayback(){pbTimers.forEach(clearTimeout);pbTimers=[];activeNotes.forEach((_,n)=>stopNote(n));activeNotes.clear();document.getElementById('trackRH').classList.remove('playing');const nc=S.rh.ev.filter(e=>e.type===0x90&&e.vel>0).length;document.getElementById('rhSub').textContent=nc+' notes recorded';}
+
+// ── Full preview playback — both hands together ────────────────────────────────
+let previewTimers=[], previewOn=false;
+function togglePreview(){ if(previewOn) stopPreview(); else startPreview(); }
+function startPreview(){
+  if(!S.rh.done||!S.lh.done||metro||recHand) return;
+  getAudio().resume();
+  previewOn=true;
+  const btn=document.getElementById('previewBtn');
+  btn.className='preview-btn playing'; btn.innerHTML='■ Stop Preview';
+  document.getElementById('trackRH').classList.add('playing');
+  document.getElementById('trackLH').classList.add('playing');
+  document.getElementById('rhSub').textContent='▶ Playing back…';
+  document.getElementById('lhSub').textContent='▶ Playing back…';
+  let maxTime=0;
+  [...S.rh.ev,...S.lh.ev].forEach(ev=>{
+    const t=setTimeout(()=>{
+      if(ev.type===0x90&&ev.vel>0) playNote(ev.note,ev.vel);
+      else if(ev.type===0x80||(ev.type===0x90&&ev.vel===0)) stopNote(ev.note);
+    },ev.time);
+    previewTimers.push(t);
+    if(ev.time>maxTime) maxTime=ev.time;
+  });
+  previewTimers.push(setTimeout(()=>{ if(previewOn) stopPreview(); },maxTime+600));
+}
+function stopPreview(){
+  previewOn=false;
+  previewTimers.forEach(clearTimeout); previewTimers=[];
+  activeNotes.forEach((_,n)=>stopNote(n)); activeNotes.clear();
+  const btn=document.getElementById('previewBtn');
+  btn.className='preview-btn ready'; btn.innerHTML='▶ Preview Both Hands';
+  document.getElementById('trackRH').classList.remove('playing');
+  document.getElementById('trackLH').classList.remove('playing');
+  const rhNc=S.rh.ev.filter(e=>e.type===0x90&&e.vel>0).length;
+  const lhNc=S.lh.ev.filter(e=>e.type===0x90&&e.vel>0).length;
+  document.getElementById('rhSub').textContent=rhNc+' notes recorded';
+  document.getElementById('lhSub').textContent=lhNc+' notes recorded';
+}
 
 // ── Track control — UNCHANGED from original ───────────────────────────────────
 function handleTrack(hand){const s=S[hand];if(s.done)return;if(!s.rec&&!inCI&&!metro){beginRec(hand);}else{endRec(hand);}}
@@ -419,13 +527,18 @@ function endRec(hand){
   const other=hand==='rh'?'lh':'rh';
   if(!S[other].done)document.getElementById(other+'Btn').disabled=false;
   document.getElementById(hand+'RerecRow').classList.add('visible');
-  if(S.rh.done&&S.lh.done){const dl=document.getElementById('dlBtn');dl.disabled=false;dl.className='dl-btn ready';toast('Both tracks recorded — ready to download!');}
+  if(S.rh.done&&S.lh.done){
+    const dl=document.getElementById('dlBtn');dl.disabled=false;dl.className='dl-btn ready';
+    const pv=document.getElementById('previewBtn');pv.disabled=false;pv.className='preview-btn ready';
+    toast('Both tracks recorded — ready to preview or download!');
+  }
 }
 function startTicker(hand){const el=document.getElementById(hand+'Timer');S[hand].ticker=setInterval(()=>{if(!S[hand].t0)return;const s=Math.floor((performance.now()-S[hand].t0)/1000);el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},500);}
 
 // ── Per-track re-record ───────────────────────────────────────────────────────
 function rerecTrack(hand) {
   if (metro || recHand) return;
+  if (previewOn) stopPreview();
   clearInterval(S[hand].ticker);
   S[hand].ev=[]; S[hand].rec=false; S[hand].done=false; S[hand].t0=null;
   const btn=document.getElementById(hand+'Btn');
@@ -436,29 +549,40 @@ function rerecTrack(hand) {
   document.getElementById(hand+'Notes').textContent='';
   document.getElementById(hand+'Timer').textContent='0:00';
   const dl=document.getElementById('dlBtn'); dl.disabled=true; dl.className='dl-btn';
+  const pv=document.getElementById('previewBtn'); pv.disabled=true; pv.className='preview-btn';
   toast((hand==='rh'?'Right':'Left')+' hand cleared — ready to re-record');
 }
 
 // ── Nudge ─────────────────────────────────────────────────────────────────────
-function nudge(id,d){const el=document.getElementById(id);el.value=Math.min(+el.max,Math.max(+el.min,+el.value+d));if(id==='beats')rebuildDots();}
+function nudge(id,d){
+  const el=document.getElementById(id);
+  el.value=Math.min(+el.max,Math.max(+el.min,+el.value+d));
+  if(id==='beats')rebuildDots();
+  if(id==='exportBpm') el.dataset.touched='1';
+  if(id==='bpm'||id==='exportBpm') updateExportHint();
+}
 
 // ── Export MIDI ───────────────────────────────────────────────────────────────
 function exportMidi() {
   const name = document.getElementById('songName').value.trim() || 'recording';
   const fn = name.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'') + '.mid';
-  const bpm = +document.getElementById('bpm').value || 80;
+  const recBpm = +document.getElementById('bpm').value || 80;
+  const useExportTempo = document.getElementById('exportTempoToggle').checked;
+  const exportBpm = useExportTempo ? (+document.getElementById('exportBpm').value || recBpm) : recBpm;
   const gridKey = document.getElementById('qGrid').value;
-  const tempo = Math.round(60000000 / bpm);
+  const recTempo = Math.round(60000000 / recBpm);       // governs how recorded ms map to tick positions
+  const exportTempo = Math.round(60000000 / exportBpm); // written into the file — sets playback speed
   const tpb = 480;
-  const rhQ = quantizeEvents(S.rh.ev, bpm, gridKey);
-  const lhQ = quantizeEvents(S.lh.ev, bpm, gridKey);
-  const bytes = concat([hdr(tpb), tempoTrk(tempo), noteTrk(rhQ,0,tpb,tempo), noteTrk(lhQ,1,tpb,tempo)]);
+  const rhQ = quantizeEvents(S.rh.ev, recBpm, gridKey);
+  const lhQ = quantizeEvents(S.lh.ev, recBpm, gridKey);
+  const bytes = concat([hdr(tpb), tempoTrk(exportTempo), noteTrk(rhQ,0,tpb,recTempo), noteTrk(lhQ,1,tpb,recTempo)]);
   const blob = new Blob([bytes], { type:'audio/midi' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href=url; a.download=fn; a.click();
   URL.revokeObjectURL(url);
   const label = gridKey === '0' ? 'no quantization' : gridKey + ' note grid';
-  toast('Saved as ' + fn + ' (' + label + ')');
+  const tempoNote = (useExportTempo && exportBpm !== recBpm) ? (' at ' + exportBpm + ' BPM (recorded at ' + recBpm + ')') : '';
+  toast('Saved as ' + fn + tempoNote + ' (' + label + ')');
 }
 function hdr(tpb){return new Uint8Array([0x4D,0x54,0x68,0x64,0,0,0,6,0,1,0,3,(tpb>>8)&0xFF,tpb&0xFF]);}
 function tempoTrk(t){return trk(new Uint8Array([0,0xFF,0x51,3,(t>>16)&0xFF,(t>>8)&0xFF,t&0xFF,0,0xFF,0x2F,0]));}
@@ -477,29 +601,10 @@ function concat(arrays){const tot=arrays.reduce((s,a)=>s+a.length,0),out=new Uin
 // ── Reset all ─────────────────────────────────────────────────────────────────
 function resetAll(){
   stopMetro(); stopRHPlayback();
+  if (previewOn) stopPreview();
   for(const h of['rh','lh']){
     clearInterval(S[h].ticker);
     S[h].ev=[]; S[h].rec=false; S[h].done=false; S[h].t0=null;
     const btn=document.getElementById(h+'Btn');
     btn.className='btn idle'; btn.innerHTML='<span class="bdot"></span> Record'; btn.disabled=false;
-    document.getElementById(h+'RerecRow').classList.remove('visible');
-    document.getElementById('track'+h.toUpperCase()).className='track '+h;
-    document.getElementById(h+'Sub').textContent='Ready to record';
-    document.getElementById(h+'Notes').textContent='';
-    document.getElementById(h+'Timer').textContent='0:00';
-  }
-  const dl=document.getElementById('dlBtn'); dl.disabled=true; dl.className='dl-btn';
-  clearDots();
-}
-
-let toastT;
-function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),3000);}
-
-// ── Init ──────────────────────────────────────────────────────────────────────
-rebuildDots();
-document.getElementById('beats').oninput = () => rebuildDots();
-updateQHint();
-initMidi();
-</script>
-</body>
-</html>
+    document.getElementById(h+'RerecRow').cl
