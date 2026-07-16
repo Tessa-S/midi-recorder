@@ -607,4 +607,29 @@ function resetAll(){
     S[h].ev=[]; S[h].rec=false; S[h].done=false; S[h].t0=null;
     const btn=document.getElementById(h+'Btn');
     btn.className='btn idle'; btn.innerHTML='<span class="bdot"></span> Record'; btn.disabled=false;
-    document.getElementById(h+'RerecRow').cl
+    document.getElementById(h+'RerecRow').classList.remove('visible');
+    document.getElementById('track'+h.toUpperCase()).className='track '+h;
+    document.getElementById(h+'Sub').textContent='Ready to record';
+    document.getElementById(h+'Notes').textContent='';
+    document.getElementById(h+'Timer').textContent='0:00';
+  }
+  const dl=document.getElementById('dlBtn'); dl.disabled=true; dl.className='dl-btn';
+  const pv=document.getElementById('previewBtn'); pv.disabled=true; pv.className='preview-btn';
+  clearDots();
+}
+
+let toastT;
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),3000);}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+initMidi();
+rebuildDots();
+try {
+  document.getElementById('beats').oninput = () => rebuildDots();
+  document.getElementById('bpm').oninput = updateExportHint;
+  document.getElementById('exportBpm').oninput = () => { document.getElementById('exportBpm').dataset.touched='1'; updateExportHint(); };
+  updateQHint();
+} catch (e) { console.error('Init wiring error:', e); }
+</script>
+</body>
+</html>
