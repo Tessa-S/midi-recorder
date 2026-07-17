@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finger Hints Editor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0e0e10; --surface: #17171a; --surface2: #1f1f24; --border: #2a2a30;
+    --rh: #00E5FF; --lh: #FFB300; --rh-dim: rgba(0,229,255,0.10); --lh-dim: rgba(255,179,0,0.10);
+    --text: #f0efe8; --muted: #7a7a85; --danger: #ff4d4d; --success: #00e676;
+    --finger: #a78bfa; --finger-dim: rgba(167,139,250,0.15);
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem 4rem; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(255,255,255,.013) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.013) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; }
+  .app { width: 100%; max-width: 720px; position: relative; z-index: 1; }
+  header { text-align: center; margin-bottom: 2rem; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 2rem; letter-spacing: -0.02em; }
+  .logo span { font-style: italic; color: var(--finger); }
+  .tagline { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase; margin-top: 0.4rem; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem; }
+  .card-label { font-size: 0.58rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.75rem; }
+
+  input[type=text], input[type=number] { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 0.9rem; font-family: 'DM Mono', monospace; font-size: 0.85rem; color: var(--text); outline: none; transition: border-color 0.2s; }
+  input[type=text]::placeholder { color: var(--muted); }
+  input[type=text]:focus, input[type=number]:focus { border-color: var(--finger); }
+
+  .file-drop { border: 1.5px dashed var(--border); border-radius: 12px; padding: 1.75rem 1rem; text-align: center; cursor: pointer; transition: all 0.15s; }
+  .file-drop:hover, .file-drop.dragover { border-color: var(--finger); background: var(--finger-dim); }
+  .file-drop input[type=file] { display: none; }
+  .file-drop-label { font-size: 0.72rem; color: var(--muted); }
+  .file-drop-label strong { color: var(--finger); }
+  .file-loaded { display: flex; align-items: center; gap: 10px; padding: 0.85rem 1rem; background: var(--finger-dim); border: 1px solid rgba(167,139,250,0.35); border-radius: 10px; font-size: 0.75rem; }
+  .file-loaded .name { color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-loaded .meta { color: var(--muted); font-size: 0.65rem; }
+
+  .status { font-size: 0.68rem; color: var(--muted); margin-top: 0.6rem; line-height: 1.6; }
+  .status.error { color: var(--danger); }
+
+  .transport-row { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 1rem; }
+  .btn-circle { display: flex; align-items: center; justify-content: center; border-radius: 50%; border: none; cursor: pointer; transition: all 0.15s; background: transparent; }
+  .btn-circle:disabled { opacity: 0.28; cursor: not-allowed; }
+  .btn-stop { width: 44px; height: 44px; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: 18px; }
+  .btn-stop:not(:disabled):hover { color: var(--text); border-color: var(--muted); }
+  .btn-play { width: 62px; height: 62px; background: radial-gradient(circle, rgba(167,139,250,0.9), rgba(167,139,250,0.55)); box-shadow: 0 0 20px rgba(167,139,250,0.35); color: #0a0a1a; font-size: 26px; }
+  .btn-play:not(:disabled):hover { transform: scale(1.04); }
+
+  .speed-toggle { display: flex; gap: 6px; }
+  .speed-btn { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); font-family: 'DM Mono', monospace; font-size: 0.68rem; cursor: pointer; transition: all 0.15s; }
+  .speed-btn.active { border-color: var(--lh); color: var(--lh); background: var(--lh-dim); }
+
+  .position-row { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 1.1rem; font-size: 0.7rem; color: var(--muted); }
+  .position-row .time { color: var(--finger); font-weight: 500; }
+  .progress-track { flex: 1; max-width: 260px; height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--finger); border-radius: 2px; transition: width 0.05s linear; }
+
+  .hint-instruction { font-size: 0.68rem; color: var(--muted); text-align: center; margin-bottom: 1rem; line-height: 1.7; min-height: 34px; }
+  .hint-instruction strong { color: var(--finger); }
+  .hint-instruction.paused-ready strong { color: var(--success); }
+
+  .keyboard-scroll { overflow-x: auto; overflow-y: hidden; border-radius: 10px; background: #050506; padding: 10px 0; }
+  .keyboard-scroll::-webkit-scrollbar { height: 8px; }
+  .keyboard-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .keyboard { position: relative; height: 130px; }
+  .key { position: absolute; top: 0; border-radius: 0 0 4px 4px; cursor: pointer; transition: background 0.05s; box-sizing: border-box; }
+  .key.white { height: 130px; background: #ece9e2; border: 1px solid #1a1a1c; z-index: 1; }
+  .key.white:hover { background: #d8d5cc; }
+  .key.white.active-rh { background: var(--rh); }
+  .key.white.active-lh { background: var(--lh); }
+  .key.white.hinted::after { content: ''; }
+  .key.black.hinted::after { content: ''; }
+  .hint-badge { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 18px; height: 18px; border-radius: 50%; background: var(--finger); color: #0a0a1a; font-family: 'DM Serif Display', serif; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; box-shadow: 0 0 6px rgba(167,139,250,0.6); }
+  .key.black .hint-badge { bottom: 4px; width: 14px; height: 14px; font-size: 9px; }
+  .key.black { height: 82px; background: #16161a; border: 1px solid #000; z-index: 2; box-shadow: 0 3px 4px rgba(0,0,0,0.5); }
+  .key.black:hover { background: #262630; }
+  .key.black.active-rh { background: var(--rh); box-shadow: 0 0 10px rgba(0,229,255,0.6); }
+  .key.black.active-lh { background: var(--lh); box-shadow: 0 0 10px rgba(255,179,0,0.6); }
+  .key.middle-c-label { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 8px; color: #999; pointer-events: none; }
+
+  .hints-section { margin-top: 1.25rem; }
+  .hints-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .hint-chip { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--finger-dim); border: 1px solid rgba(167,139,250,0.35); border-radius: 12px; padding: 8px 12px; min-width: 58px; cursor: pointer; transition: all 0.15s; }
+  .hint-chip:hover { border-color: var(--danger); background: rgba(255,77,77,0.1); }
+  .hint-chip .finger-num { font-family: 'DM Serif Display', serif; font-size: 1.3rem; color: var(--finger); }
+  .hint-chip:hover .finger-num { color: var(--danger); }
+  .hint-chip .note-name { font-size: 0.62rem; color: var(--muted); }
+  .hint-chip .time-val { font-size: 0.58rem; color: var(--muted); opacity: 0.7; }
+  .hints-empty { font-size: 0.68rem; color: var(--muted); text-align: center; padding: 0.5rem 0; }
+
+  .export-btn { width: 100%; padding: 0.95rem; border-radius: 12px; border: none; font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 1rem; }
+  .export-btn:disabled { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); cursor: not-allowed; }
+  .export-btn.ready { background: linear-gradient(135deg, var(--finger), #7c5ce0); color: #0a0a1a; font-weight: 500; box-shadow: 0 0 24px rgba(167,139,250,0.2); }
+  .export-btn.ready:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(167,139,250,0.35); }
+
+  .export-output { margin-top: 1rem; display: none; }
+  .export-output.visible { display: block; }
+  .export-output textarea { width: 100%; min-height: 180px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--rh); resize: vertical; outline: none; }
+  .copy-btn { margin-top: 8px; width: 100%; padding: 0.65rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: all 0.15s; }
+  .copy-btn:hover { border-color: var(--finger); color: var(--finger); }
+
+  .resume-toggle { font-size: 0.65rem; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; margin-top: 0.75rem; display: inline-block; }
+  .resume-box { display: none; margin-top: 0.75rem; }
+  .resume-box.visible { display: block; }
+  .resume-box textarea { width: 100%; min-height: 90px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--text); outline: none; }
+  .resume-box button { margin-top: 6px; padding: 6px 14px; border-radius: 6px; border: 1px solid rgba(167,139,250,0.5); background: transparent; color: var(--finger); font-family: 'DM Mono', monospace; font-size: 0.62rem; cursor: pointer; }
+
+  .rst-btn { width: 100%; padding: 0.55rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); cursor: pointer; transition: all 0.15s; margin-top: 0.5rem; }
+  .rst-btn:hover { border-color: var(--danger); color: var(--danger); }
+
+  .finger-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none; align-items: flex-end; justify-content: center; z-index: 999; }
+  .finger-modal-overlay.visible { display: flex; }
+  .finger-modal { background: var(--surface); border-top-left-radius: 24px; border-top-right-radius: 24px; padding: 1.75rem; width: 100%; max-width: 500px; text-align: center; }
+  .finger-modal-title { font-family: 'DM Serif Display', serif; font-size: 1.15rem; color: var(--text); margin-bottom: 1.25rem; }
+  .finger-modal-title span { color: var(--finger); }
+  .finger-picks { display: flex; justify-content: space-evenly; }
+  .finger-pick { width: 54px; height: 54px; border-radius: 50%; background: var(--finger-dim); border: 1.5px solid rgba(167,139,250,0.5); color: var(--finger); font-family: 'DM Serif Display', serif; font-size: 1.4rem; cursor: pointer; transition: all 0.15s; }
+  .finger-pick:hover { background: var(--finger); color: #0a0a1a; transform: scale(1.08); }
+  .finger-modal-cancel { margin-top: 1.25rem; font-size: 0.65rem; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+  .instructions { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; font-size: 0.65rem; color: var(--muted); line-height: 1.9; }
+  .instructions strong { color: var(--text); }
+  code { font-family: 'DM Mono', monospace; color: var(--finger); font-size: 0.62rem; }
+
+  .toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 16px; font-size: 0.7rem; color: var(--text); opacity: 0; transition: all 0.3s; pointer-events: none; white-space: nowrap; z-index: 1000; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">Finger <span>Hints</span> Editor</div>
+    <div class="tagline">Tag Fingerings · Export to hints.json</div>
+  </header>
+
+  <!-- Load piece -->
+  <div class="card">
+    <div class="card-label">Piece</div>
+
+    <div id="fileDropZone" class="file-drop">
+      <input type="file" id="fileInput" accept=".mid,.midi">
+      <div class="file-drop-label"><strong>Choose a .mid file</strong> or drop it here</div>
+    </div>
+    <div id="fileLoaded" class="file-loaded" style="display:none; margin-top: 0.75rem;">
+      <span class="name" id="fileName"></span>
+      <span class="meta" id="fileMeta"></span>
+    </div>
+    <div id="loadStatus" class="status"></div>
+
+    <div style="margin-top:0.9rem;">
+      <div class="card-label">Asset Path (for export)</div>
+      <input type="text" id="assetPathInput" placeholder="assets/midi/level_5/repertoire/little_prelude_in_c_bach.mid" autocomplete="off" spellcheck="false">
+    </div>
+
+    <span class="resume-toggle" id="resumeToggle">Resume editing an already-tagged piece?</span>
+    <div class="resume-box" id="resumeBox">
+      <textarea id="resumeInput" placeholder='Paste the existing {"midiAssetPath": ..., "hints": [...]} entry here'></textarea>
+      <button id="resumeLoadBtn">Load these hints</button>
+    </div>
+  </div>
+
+  <!-- Playback + keyboard -->
+  <div class="card">
+    <div class="card-label">Playback</div>
+
+    <div class="transport-row">
+      <button class="btn-circle btn-stop" id="stepBackBtn" disabled onclick="stepToPreviousNote()" title="Back one note">⏮</button>
+      <button class="btn-circle btn-stop" id="stopBtn" disabled onclick="stopPlayback()">■</button>
+      <button class="btn-circle btn-play" id="playBtn" disabled onclick="togglePlay()">▶</button>
+      <button class="btn-circle btn-stop" id="stepFwdBtn" disabled onclick="stepToNextNote()" title="Forward one note">⏭</button>
+      <div class="speed-toggle">
+        <button class="speed-btn active" id="speed100" onclick="setSpeed(1.0)">100%</button>
+        <button class="speed-btn" id="speed50" onclick="setSpeed(0.5)">50%</button>
+      </div>
+    </div>
+
+    <div class="position-row">
+      <span class="time" id="posTime">0:00</span>
+      <div class="progress-track" id="progressTrack" style="cursor:pointer;"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+      <span id="durTime">0:00</span>
+    </div>
+
+    <div class="hint-instruction" id="hintInstruction">Load a piece, then hit play.</div>
+
+    <div class="keyboard-scroll" id="keyboardScroll">
+      <div class="keyboard" id="keyboard"></div>
+    </div>
+  </div>
+
+  <!-- Hints list -->
+  <div class="card hints-section">
+    <div class="card-label">Tagged Hints (<span id="hintCount">0</span>)</div>
+    <div class="hints-list" id="hintsList">
+      <div class="hints-empty" id="hintsEmpty">No hints yet — pause on a note and tap a lit key.</div>
+    </div>
+
+    <button class="export-btn" id="exportBtn" disabled onclick="exportHints()">↓ Export Hints JSON</button>
+    <div class="export-output" id="exportOutput">
+      <textarea id="exportTextarea" readonly></textarea>
+      <button class="copy-btn" onclick="copyExport()">Copy to Clipboard</button>
+    </div>
+    <button class="rst-btn" onclick="clearAllHints()">Clear All Hints</button>
+  </div>
+
+  <div class="instructions">
+    <strong>How to use:</strong><br>
+    1. Load the exported <code>.mid</code> file for this piece, and type the exact <code>assets/midi/...</code> path it will live at<br>
+    2. Hit <strong>Play</strong> — use <strong>50%</strong> speed for tricky passages if it helps you see/hear clearly<br>
+    3. Hit <strong>Stop/Pause</strong> the instant a note is sounding, then tap that lit key on the keyboard<br>
+    4. Pick a finger 1–5 from the popup — the number appears right on that key while it's near the playhead, then fades once you move on<br>
+    5. Need to check something a few notes back? Use <strong>⏮ / ⏭</strong> to step note-by-note, or click anywhere on the progress bar to jump straight there<br>
+    6. Repeat through the piece, then hit <strong>Export Hints JSON</strong> and paste the result into the <code>"pieces"</code> array of <code>assets/hints.json</code>
+  </div>
+</div>
+
+<!-- Finger picker modal -->
+<div class="finger-modal-overlay" id="fingerModalOverlay">
+  <div class="finger-modal">
+    <div class="finger-modal-title">Finger for <span id="fingerModalNote">C4</span></div>
+    <div class="finger-picks">
+      <button class="finger-pick" onclick="pickFinger(1)">1</button>
+      <button class="finger-pick" onclick="pickFinger(2)">2</button>
+      <button class="finger-pick" onclick="pickFinger(3)">3</button>
+      <button class="finger-pick" onclick="pickFinger(4)">4</button>
+      <button class="finger-pick" onclick="pickFinger(5)">5</button>
+    </div>
+    <div class="finger-modal-cancel" onclick="closeFingerModal()">Cancel</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Audio context ─────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+let activeAudioNotes = new Map();
+function midiHz(n){ return 440 * Math.pow(2, (n-69)/12); }
+function playAudioNote(note, velocity) {
+  const ctx = getAudio();
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'triangle';
+  o.frequency.value = midiHz(note);
+  g.gain.setValueAtTime((velocity/127) * 0.32, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.2);
+  o.connect(g); g.connect(ctx.destination);
+  o.start();
+  activeAudioNotes.set(note, { o, g });
+}
+function stopAudioNote(note) {
+  const n = activeAudioNotes.get(note);
+  if (n) {
+    try {
+      n.g.gain.exponentialRampToValueAtTime(0.001, getAudio().currentTime + 0.05);
+      n.o.stop(getAudio().currentTime + 0.06);
+    } catch(e) {}
+    activeAudioNotes.delete(note);
+  }
+}
+function allAudioNotesOff() {
+  activeAudioNotes.forEach((_, n) => stopAudioNote(n));
+  activeAudioNotes.clear();
+}
+
+// ── MIDI parsing (mirrors the app's own parser) ────────────────────────────────
+function parseMidi(bytes) {
+  let offset = 0;
+  function readUint32() {
+    const v = (bytes[offset]<<24)|(bytes[offset+1]<<16)|(bytes[offset+2]<<8)|bytes[offset+3];
+    offset += 4; return v >>> 0;
+  }
+  function readUint16() {
+    const v = (bytes[offset]<<8)|bytes[offset+1]; offset += 2; return v;
+  }
+  function readVarLen() {
+    let value = 0, b;
+    do { b = bytes[offset++]; value = (value<<7)|(b&0x7F); } while (b & 0x80);
+    return value;
+  }
+
+  offset += 4; // MThd
+  offset += 4; // header length
+  readUint16(); // format
+  const numTracks = readUint16();
+  const tpq = readUint16();
+
+  let tempoUs = 500000;
+  const events = [];
+
+  for (let trackIdx = 0; trackIdx < numTracks; trackIdx++) {
+    offset += 4; // MTrk
+    const trackLength = readUint32();
+    const trackEnd = offset + trackLength;
+    let absoluteTick = 0;
+    let runningStatus = 0;
+
+    while (offset < trackEnd) {
+      const delta = readVarLen();
+      absoluteTick += delta;
+      let statusByte = bytes[offset];
+      if (statusByte & 0x80) { runningStatus = statusByte; offset++; }
+      else { statusByte = runningStatus; }
+      const type = statusByte & 0xF0;
+
+      if (statusByte === 0xFF) {
+        const metaType = bytes[offset++];
+        const metaLength = readVarLen();
+        if (metaType === 0x51 && metaLength === 3) {
+          tempoUs = (bytes[offset]<<16)|(bytes[offset+1]<<8)|bytes[offset+2];
+        }
+        offset += metaLength;
+        runningStatus = 0;
+      } else if (statusByte === 0xF0 || statusByte === 0xF7) {
+        const len = readVarLen(); offset += len; runningStatus = 0;
+      } else if (type === 0x90 || type === 0x80) {
+        const note = bytes[offset++];
+        const velocity = bytes[offset++];
+        const isNoteOn = type === 0x90 && velocity > 0;
+        events.push({ trackIndex: trackIdx, tick: absoluteTick, isNoteOn, note, velocity });
+      } else if (type === 0xA0 || type === 0xB0 || type === 0xE0) {
+        offset += 2;
+      } else if (type === 0xC0 || type === 0xD0) {
+        offset += 1;
+      } else {
+        offset += 1;
+      }
+    }
+    offset = trackEnd;
+  }
+
+  events.sort((a,b) => a.tick - b.tick);
+  return { events, tpq, tempoUs };
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let midiData = null;       // { events, tpq, tempoUs }
+let rhTrackIndex = 0;
+let hints = [];             // { timeMs, midiNote, finger }
+let pieceDurationMs = 0;
+let onsetTimesMs = [];      // sorted, unique — every moment a note starts, for step-back/forward
+
+let playbackState = 'stopped'; // 'stopped' | 'playing' | 'paused'
+let tempoScale = 1.0;
+let playStartWall = 0;       // performance.now() at play()
+let playStartPositionMs = 0; // real (unscaled) position when play() was called
+let scheduledTimers = [];
+let activeNotesAtPosition = new Map(); // note -> trackIndex, currently sounding
+let liveTicker = null;
+
+function tickDurationMsReal() {
+  return (midiData.tempoUs / midiData.tpq) / 1000;
+}
+function msForTick(tick) {
+  return tick * tickDurationMsReal();
+}
+
+// ── File loading ───────────────────────────────────────────────────────────────
+const fileInput = document.getElementById('fileInput');
+const fileDropZone = document.getElementById('fileDropZone');
+
+fileDropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => {
+  if (e.target.files[0]) loadFile(e.target.files[0]);
+});
+['dragover','dragleave','drop'].forEach(evt => {
+  fileDropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    if (evt === 'dragover') fileDropZone.classList.add('dragover');
+    else fileDropZone.classList.remove('dragover');
+  });
+});
+fileDropZone.addEventListener('drop', (e) => {
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+
+function loadFile(file) {
+  const statusEl = document.getElementById('loadStatus');
+  statusEl.textContent = '';
+  statusEl.className = 'status';
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const bytes = new Uint8Array(e.target.result);
+      const magic = String.fromCharCode(bytes[0],bytes[1],bytes[2],bytes[3]);
+      if (magic !== 'MThd') throw new Error('Not a valid MIDI file (missing MThd header)');
+
+      midiData = parseMidi(bytes);
+      const trackIndices = [...new Set(midiData.events.map(e => e.trackIndex))].sort((a,b)=>a-b);
+      rhTrackIndex = trackIndices.length ? trackIndices[0] : 0;
+
+      const lastTick = midiData.events.length ? midiData.events[midiData.events.length-1].tick : 0;
+      pieceDurationMs = msForTick(lastTick) + 400;
+      onsetTimesMs = [...new Set(
+        midiData.events.filter(ev => ev.isNoteOn).map(ev => msForTick(ev.tick))
+      )].sort((a,b) => a - b);
+
+      document.getElementById('fileName').textContent = file.name;
+      document.getElementById('fileMeta').textContent =
+        `${midiData.events.length} events · ${trackIndices.length} track${trackIndices.length===1?'':'s'}`;
+      document.getElementById('fileLoaded').style.display = 'flex';
+
+      resetPlaybackPosition();
+      buildKeyboard();
+      updateExportButtonState();
+      document.getElementById('playBtn').disabled = false;
+      document.getElementById('stepBackBtn').disabled = false;
+      document.getElementById('stepFwdBtn').disabled = false;
+      document.getElementById('durTime').textContent = formatTime(pieceDurationMs);
+      setHintInstruction('Ready — hit play, then pause on a note to tag it.', false);
+
+      if (!document.getElementById('assetPathInput').value.trim()) {
+        toast('Loaded ' + file.name + ' — now set the asset path above');
+      }
+    } catch (err) {
+      statusEl.textContent = 'Could not read this file: ' + err.message;
+      statusEl.className = 'status error';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── Keyboard rendering ──────────────────────────────────────────────────────────
+const WHITE_W = 26, WHITE_H = 130, BLACK_W = 16, BLACK_H = 82;
+const BLACK_SEMITONES = new Set([1,3,6,8,10]);
+let keyElements = {}; // midiNote -> element
+
+function buildKeyboard() {
+  const kb = document.getElementById('keyboard');
+  kb.innerHTML = '';
+  keyElements = {};
+  let whiteX = 0;
+  const whiteEls = [], blackEls = [];
+
+  for (let n = 21; n <= 108; n++) {
+    const isBlack = BLACK_SEMITONES.has(n % 12);
+    const el = document.createElement('div');
+    el.dataset.note = n;
+    el.onclick = () => onKeyTap(n);
+
+    if (!isBlack) {
+      el.className = 'key white';
+      el.style.left = whiteX + 'px';
+      el.style.width = WHITE_W + 'px';
+      if (n === 60) {
+        const lbl = document.createElement('div');
+        lbl.className = 'middle-c-label';
+        lbl.textContent = 'C4';
+        el.appendChild(lbl);
+      }
+      whiteEls.push(el);
+      whiteX += WHITE_W;
+    } else {
+      el.className = 'key black';
+      el.style.left = (whiteX - BLACK_W/2) + 'px';
+      el.style.width = BLACK_W + 'px';
+      blackEls.push(el);
+    }
+    keyElements[n] = el;
+  }
+
+  whiteEls.forEach(el => kb.appendChild(el));
+  blackEls.forEach(el => kb.appendChild(el));
+  kb.style.width = whiteX + 'px';
+
+  // Scroll to middle C
+  requestAnimationFrame(() => {
+    const scrollBox = document.getElementById('keyboardScroll');
+    const c4 = keyElements[60];
+    if (c4) scrollBox.scrollLeft = parseFloat(c4.style.left) - scrollBox.clientWidth/2 + WHITE_W/2;
+  });
+}
+
+function midiNoteName(midi) {
+  const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const octave = Math.floor(midi/12) - 1;
+  return names[midi % 12] + octave;
+}
+
+const HINT_DISPLAY_WINDOW_MS = 350; // matches the app's own in-practice display window
+
+function updateHintBadges() {
+  Object.values(keyElements).forEach(el => {
+    const existing = el.querySelector('.hint-badge');
+    if (existing) existing.remove();
+  });
+  if (!midiData) return;
+  const pos = currentPositionMs();
+  hints.forEach(h => {
+    if (Math.abs(h.timeMs - pos) <= HINT_DISPLAY_WINDOW_MS) {
+      const el = keyElements[h.midiNote];
+      if (el && !el.querySelector('.hint-badge')) {
+        const badge = document.createElement('div');
+        badge.className = 'hint-badge';
+        badge.textContent = h.finger;
+        el.appendChild(badge);
+      }
+    }
+  });
+}
+
+// ── Transport ──────────────────────────────────────────────────────────────────
+function currentPositionMs() {
+  if (playbackState === 'playing') {
+    return playStartPositionMs + (performance.now() - playStartWall) * tempoScale;
+  }
+  return playStartPositionMs;
+}
+
+function setSpeed(scale) {
+  tempoScale = scale;
+  document.getElementById('speed100').classList.toggle('active', scale === 1.0);
+  document.getElementById('speed50').classList.toggle('active', scale === 0.5);
+  if (playbackState === 'playing') {
+    // Re-schedule remaining events at the new speed from the current position
+    const pos = currentPositionMs();
+    playStartPositionMs = pos;
+    playStartWall = performance.now();
+    scheduleRemainingEvents(pos);
+  }
+}
+
+function togglePlay() {
+  if (!midiData) return;
+  if (playbackState === 'playing') {
+    pausePlayback();
+  } else {
+    startPlayback();
+  }
+}
+
+function startPlayback() {
+  getAudio().resume();
+  playbackState = 'playing';
+  playStartWall = performance.now();
+  // playStartPositionMs already holds where we left off (0 if fresh/stopped)
+  scheduleRemainingEvents(playStartPositionMs);
+  startLiveTicker();
+  updateTransportUI();
+  setHintInstruction('Playing… pause the instant a note sounds to tag it.', false);
+}
+
+function pausePlayback() {
+  const pos = currentPositionMs();
+  clearScheduled();
+  stopLiveTicker();
+  allAudioNotesOff();
+  playbackState = 'paused';
+  playStartPositionMs = pos;
+  updateTransportUI();
+  Object.values(keyElements).forEach(el => el.classList.remove('active-rh','active-lh'));
+  activeNotesAtPosition.forEach((trackIdx, note) => {
+    if (keyElements[note]) keyElements[note].classList.add(trackIdx === rhTrackIndex ? 'active-rh' : 'active-lh');
+  });
+  updateHintBadges();
+  if (activeNotesAtPosition.size > 0) {
+    setHintInstruction('Paused — tap a lit key below to tag it.', true);
+  } else {
+    setHintInstruction('Paused — no note is sounding right here. Try pausing mid-note.', false);
+  }
+}
+
+function stopPlayback() {
+  clearScheduled();
+  stopLiveTicker();
+  allAudioNotesOff();
+  playbackState = 'stopped';
+  playStartPositionMs = 0;
+  activeNotesAtPosition.clear();
+  Object.values(keyElements).forEach(el => el.classList.remove('active-rh','active-lh'));
+  updateTransportUI();
+  updateHintBadges();
+  setHintInstruction('Stopped — hit play to start from the beginning.', false);
+}
+
+function resetPlaybackPosition() {
+  clearScheduled();
+  stopLiveTicker();
+  allAudioNotesOff();
+  playbackState = 'stopped';
+  playStartPositionMs = 0;
+  activeNotesAtPosition.clear();
+  updateTransportUI();
+  updateHintBadges();
+}
+
+// ── Seeking / rewind ────────────────────────────────────────────────────────────
+function computeActiveNotesAtPosition(ms) {
+  const map = new Map();
+  for (const ev of midiData.events) {
+    const evMs = msForTick(ev.tick);
+    if (evMs > ms + 0.5) break;
+    if (ev.isNoteOn) map.set(ev.note, ev.trackIndex);
+    else map.delete(ev.note);
+  }
+  return map;
+}
+
+function seekTo(targetMs) {
+  if (!midiData) return;
+  targetMs = Math.max(0, Math.min(targetMs, pieceDurationMs));
+  clearScheduled();
+  stopLiveTicker();
+  allAudioNotesOff();
+
+  activeNotesAtPosition = computeActiveNotesAtPosition(targetMs);
+  Object.values(keyElements).forEach(el => el.classList.remove('active-rh','active-lh'));
+  activeNotesAtPosition.forEach((trackIdx, note) => {
+    if (keyElements[note]) keyElements[note].classList.add(trackIdx === rhTrackIndex ? 'active-rh' : 'active-lh');
+  });
+
+  playbackState = 'paused';
+  playStartPositionMs = targetMs;
+  updateTransportUI();
+  updateHintBadges();
+
+  if (activeNotesAtPosition.size > 0) {
+    setHintInstruction('Paused — tap a lit key below to tag it.', true);
+  } else {
+    setHintInstruction('Paused — no note is sounding right here. Try nudging back or forward a touch.', false);
+  }
+}
+
+function stepToPreviousNote() {
+  if (!midiData || onsetTimesMs.length === 0) return;
+  const cur = currentPositionMs();
+  let target = 0;
+  for (let i = onsetTimesMs.length - 1; i >= 0; i--) {
+    if (onsetTimesMs[i] < cur - 20) { target = onsetTimesMs[i]; break; }
+  }
+  seekTo(target);
+}
+
+function stepToNextNote() {
+  if (!midiData || onsetTimesMs.length === 0) return;
+  const cur = currentPositionMs();
+  let target = pieceDurationMs;
+  for (let i = 0; i < onsetTimesMs.length; i++) {
+    if (onsetTimesMs[i] > cur + 20) { target = onsetTimesMs[i]; break; }
+  }
+  seekTo(target);
+}
+
+function clearScheduled() {
+  scheduledTimers.forEach(clearTimeout);
+  scheduledTimers = [];
+}
+
+function scheduleRemainingEvents(fromPositionMs) {
+  clearScheduled();
+  const remaining = midiData.events.filter(ev => msForTick(ev.tick) >= fromPositionMs - 1);
+  remaining.forEach(ev => {
+    const realMs = msForTick(ev.tick);
+    const wallDelay = (realMs - fromPositionMs) / tempoScale;
+    const t = setTimeout(() => fireEvent(ev), Math.max(0, wallDelay));
+    scheduledTimers.push(t);
+  });
+  const endT = setTimeout(() => {
+    if (playbackState === 'playing') stopPlayback();
+  }, Math.max(0, (pieceDurationMs - fromPositionMs) / tempoScale));
+  scheduledTimers.push(endT);
+}
+
+function fireEvent(ev) {
+  if (playbackState !== 'playing') return;
+  const el = keyElements[ev.note];
+  if (ev.isNoteOn) {
+    activeNotesAtPosition.set(ev.note, ev.trackIndex);
+    if (el) el.classList.add(ev.trackIndex === rhTrackIndex ? 'active-rh' : 'active-lh');
+    playAudioNote(ev.note, ev.velocity);
+  } else {
+    activeNotesAtPosition.delete(ev.note);
+    if (el) el.classList.remove('active-rh','active-lh');
+    stopAudioNote(ev.note);
+  }
+}
+
+function startLiveTicker() {
+  stopLiveTicker();
+  liveTicker = setInterval(updatePositionDisplay, 60);
+}
+function stopLiveTicker() {
+  if (liveTicker) clearInterval(liveTicker);
+  liveTicker = null;
+}
+function updatePositionDisplay() {
+  const pos = Math.min(currentPositionMs(), pieceDurationMs);
+  document.getElementById('posTime').textContent = formatTime(pos);
+  document.getElementById('progressFill').style.width =
+    (pieceDurationMs > 0 ? (pos/pieceDurationMs*100) : 0) + '%';
+  updateHintBadges();
+}
+
+function updateTransportUI() {
+  const playBtn = document.getElementById('playBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  playBtn.textContent = playbackState === 'playing' ? '❚❚' : '▶';
+  stopBtn.disabled = playbackState === 'stopped';
+  updatePositionDisplay();
+}
+
+function formatTime(ms) {
+  const s = Math.max(0, Math.floor(ms/1000));
+  return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+}
+
+function setHintInstruction(text, ready) {
+  const el = document.getElementById('hintInstruction');
+  el.innerHTML = text;
+  el.classList.toggle('paused-ready', !!ready);
+}
+
+// ── Tap-to-tag ──────────────────────────────────────────────────────────────────
+let pendingTagNote = null;
+
+function onKeyTap(note) {
+  if (playbackState !== 'paused') {
+    setHintInstruction('Pause playback first (right when a note sounds), then tap it.', false);
+    return;
+  }
+  if (!activeNotesAtPosition.has(note)) {
+    setHintInstruction("That key isn't sounding at this exact pause point — try pausing a touch earlier or later.", false);
+    return;
+  }
+  pendingTagNote = note;
+  document.getElementById('fingerModalNote').textContent = midiNoteName(note);
+  document.getElementById('fingerModalOverlay').classList.add('visible');
+}
+
+function pickFinger(finger) {
+  if (pendingTagNote == null) return;
+  const timeMs = Math.round(currentPositionMs());
+  const SAME_MOMENT_TOLERANCE_MS = 50; // catches re-tapping while still paused at this exact spot
+  const existingIdx = hints.findIndex(h =>
+    h.midiNote === pendingTagNote && Math.abs(h.timeMs - timeMs) <= SAME_MOMENT_TOLERANCE_MS
+  );
+  let message;
+  if (existingIdx !== -1) {
+    hints[existingIdx] = { timeMs, midiNote: pendingTagNote, finger };
+    message = 'Updated ' + midiNoteName(pendingTagNote) + ' — finger ' + finger;
+  } else {
+    hints.push({ timeMs, midiNote: pendingTagNote, finger });
+    message = 'Tagged ' + midiNoteName(pendingTagNote) + ' — finger ' + finger;
+  }
+  hints.sort((a,b) => a.timeMs - b.timeMs || a.midiNote - b.midiNote);
+  closeFingerModal();
+  renderHintsList();
+  updateHintBadges();
+  updateExportButtonState();
+  toast(message);
+}
+
+function closeFingerModal() {
+  document.getElementById('fingerModalOverlay').classList.remove('visible');
+  pendingTagNote = null;
+}
+
+// ── Hints list ──────────────────────────────────────────────────────────────────
+function renderHintsList() {
+  const list = document.getElementById('hintsList');
+  const empty = document.getElementById('hintsEmpty');
+  document.getElementById('hintCount').textContent = hints.length;
+
+  list.querySelectorAll('.hint-chip').forEach(el => el.remove());
+  if (hints.length === 0) {
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  hints.forEach((h, idx) => {
+    const chip = document.createElement('div');
+    chip.className = 'hint-chip';
+    chip.title = 'Click to delete';
+    chip.innerHTML = `
+      <div class="finger-num">${h.finger}</div>
+      <div class="note-name">${midiNoteName(h.midiNote)}</div>
+      <div class="time-val">${(h.timeMs/1000).toFixed(1)}s</div>
+    `;
+    chip.onclick = () => deleteHint(idx);
+    list.appendChild(chip);
+  });
+}
+
+function deleteHint(idx) {
+  hints.splice(idx, 1);
+  renderHintsList();
+  updateHintBadges();
+  updateExportButtonState();
+}
+
+function clearAllHints() {
+  if (hints.length === 0) return;
+  if (!confirm('Clear all ' + hints.length + ' tagged hints for this piece?')) return;
+  hints = [];
+  renderHintsList();
+  updateHintBadges();
+  updateExportButtonState();
+  toast('All hints cleared');
+}
+
+// ── Resume editing ──────────────────────────────────────────────────────────────
+document.getElementById('resumeToggle').addEventListener('click', () => {
+  document.getElementById('resumeBox').classList.toggle('visible');
+});
+document.getElementById('resumeLoadBtn').addEventListener('click', () => {
+  const raw = document.getElementById('resumeInput').value.trim();
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed.hints)) throw new Error('No "hints" array found');
+    hints = parsed.hints.map(h => ({ timeMs: h.timeMs, midiNote: h.midiNote, finger: h.finger }));
+    hints.sort((a,b) => a.timeMs - b.timeMs || a.midiNote - b.midiNote);
+    if (parsed.midiAssetPath) document.getElementById('assetPathInput').value = parsed.midiAssetPath;
+    renderHintsList();
+    updateHintBadges();
+    updateExportButtonState();
+    toast('Loaded ' + hints.length + ' existing hints');
+    document.getElementById('resumeBox').classList.remove('visible');
+  } catch (err) {
+    toast('Could not parse that JSON: ' + err.message);
+  }
+});
+
+// ── Export ──────────────────────────────────────────────────────────────────────
+function updateExportButtonState() {
+  const btn = document.getElementById('exportBtn');
+  const ready = midiData && hints.length > 0;
+  btn.disabled = !ready;
+  btn.className = 'export-btn' + (ready ? ' ready' : '');
+}
+
+function exportHints() {
+  const assetPath = document.getElementById('assetPathInput').value.trim();
+  if (!assetPath) {
+    toast('Add the asset path above first');
+    return;
+  }
+  const output = {
+    midiAssetPath: assetPath,
+    hints: hints.map(h => ({ timeMs: h.timeMs, midiNote: h.midiNote, finger: h.finger }))
+  };
+  document.getElementById('exportTextarea').value = JSON.stringify(output, null, 2);
+  document.getElementById('exportOutput').classList.add('visible');
+  toast('Exported — paste this into the "pieces" array of hints.json');
+}
+
+function copyExport() {
+  const ta = document.getElementById('exportTextarea');
+  ta.select();
+  navigator.clipboard.writeText(ta.value).then(() => {
+    toast('Copied to clipboard');
+  }).catch(() => {
+    document.execCommand('copy');
+    toast('Copied to clipboard');
+  });
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let toastT;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// ── Click-to-scrub on the progress bar ──────────────────────────────────────────
+document.getElementById('progressTrack').addEventListener('click', (e) => {
+  if (!midiData || onsetTimesMs.length === 0) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const rawMs = frac * pieceDurationMs;
+  let nearest = onsetTimesMs[0];
+  let bestDiff = Math.abs(nearest - rawMs);
+  for (const t of onsetTimesMs) {
+    const diff = Math.abs(t - rawMs);
+    if (diff < bestDiff) { nearest = t; bestDiff = diff; }
+  }
+  seekTo(nearest);
+});
+</script>
+</body>
+</html>
